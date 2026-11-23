@@ -88,7 +88,7 @@ fn recursive_run_leading_exclusion_reincluded_by_filter_prod_preserves_cli_order
 
     assert_eq!(
         sorted_lines(&fs::read(workspace.join("ran.log")).expect("read ran.log")),
-        vec!["app", "lib-a", "ws-root"],
+        vec!["app", "lib-a"],
     );
     drop(root);
 }

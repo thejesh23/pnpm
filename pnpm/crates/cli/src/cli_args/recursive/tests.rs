@@ -512,3 +512,56 @@ fn select_recursive_projects_combines_filter_prod_with_regular_exclusion() {
         projects_to_verify([app_dir.as_path()], &selection, &config, tmp.path()).unwrap();
     assert_eq!(verified, vec![app_dir]);
 }
+
+#[test]
+fn select_recursive_projects_drops_the_root_after_a_leading_exclusion() {
+    let tmp = tempfile::tempdir().unwrap();
+    let write_project = |rel: &str, name: &str| {
+        let dir = if rel == "." { tmp.path().to_path_buf() } else { tmp.path().join(rel) };
+        fs::create_dir_all(&dir).unwrap();
+        let manifest_path = dir.join("package.json");
+        fs::write(&manifest_path, format!(r#"{{"name":"{name}","version":"1.0.0"}}"#)).unwrap();
+        Project {
+            root_dir: dir,
+            manifest: PackageManifest::from_path(manifest_path).unwrap(),
+            dependency_manifest: None,
+        }
+    };
+    let projects = [
+        write_project(".", "ws-root"),
+        write_project("packages/foo", "foo"),
+        write_project("packages/bar", "bar"),
+        write_project("packages/baz", "baz"),
+    ];
+    let patterns = vec!["packages/*".to_string()];
+    let selected_names = |filter: &[&str]| {
+        let config = Config {
+            filter: filter
+                .iter()
+                .map(ToString::to_string)
+                .collect(),
+            workspace_dir: Some(tmp.path().to_path_buf()),
+            ..Config::default()
+        };
+        let selection = super::select_recursive_projects(
+            &projects,
+            &config,
+            tmp.path(),
+            super::AutoExcludeRoot::Enabled { workspace_patterns: Some(&patterns) },
+        )
+        .unwrap();
+        let mut names: Vec<String> = selection.selected
+            .values()
+            .filter_map(|node| {
+                node.package.project.manifest.value()["name"].as_str().map(str::to_string)
+            })
+            .collect();
+        names.sort();
+        names
+    };
+
+    assert_eq!(selected_names(&["!foo"]), ["bar", "baz"]);
+    assert_eq!(selected_names(&["!foo", "bar"]), ["bar", "baz"]);
+    assert_eq!(selected_names(&["!foo", "ws-root"]), ["bar", "baz", "ws-root"]);
+    assert_eq!(selected_names(&["bar", "!foo"]), ["bar"]);
+}

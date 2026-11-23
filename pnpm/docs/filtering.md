@@ -211,7 +211,9 @@ pnpm --filter "!./packages/**" --filter @scope/core <cmd>
 When packages are filtered, every package is taken that matches at least one of
 the inclusion selectors, unless a later [exclusion](#excluding) removes it. When
 the first selector is an exclusion, filtering starts from every project in the
-workspace. You can use as many filters as you want:
+workspace. For `run`, `exec`, `test`, and `add`, that set leaves out the
+workspace root unless [`includeWorkspaceRoot`](./workspaces.md#includeworkspaceroot)
+is set or a selector names the root. You can use as many filters as you want:
 
 ```sh
 pnpm --filter ...foo --filter bar --filter baz... test

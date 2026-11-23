@@ -90,7 +90,7 @@ impl InstallFamily {
 pub(crate) struct WorkspaceScope {
     pub(crate) projects: Arc<HashSet<PathBuf>>,
     pub(crate) selected: Arc<HashSet<PathBuf>>,
-    /// The `{<workspace-root>}` selector pnpm appends to the run's own,
+    /// The `{<workspace-root>}` selector pnpm adds to the run's own,
     /// which decides the workspace root for them the way it decides it for
     /// npm: a recursive `add` leaves it out, an install keeps it.
     pub(crate) root_selector: Option<String>,

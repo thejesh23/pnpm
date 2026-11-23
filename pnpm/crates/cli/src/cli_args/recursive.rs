@@ -347,7 +347,10 @@ pub fn selected_importer_ids(
 }
 
 /// Parse `config`'s `--filter` and `--filter-prod` entries in evaluation order,
-/// appending `root_selector` (if any) with glob directory matching.
+/// adding `root_selector` (if any) with glob directory matching. A root
+/// exclusion goes first, so it removes the root from the starting set and a
+/// later selector that names the root can still bring it back. A root
+/// inclusion goes last.
 pub fn parse_configured_selectors(
     config: &Config,
     root_selector: Option<&str>,
@@ -372,7 +375,8 @@ pub fn parse_configured_selectors(
         // project below the root" and a recursive `run` / `exec` would
         // select the root alone.
         selector.use_glob_dir_filtering = Some(true);
-        selectors.push(selector);
+        let position = if selector.exclude { 0 } else { selectors.len() };
+        selectors.insert(position, selector);
     }
     selectors
 }
@@ -393,16 +397,18 @@ pub fn filter_graphs<Pkg: BaseProject>(
         .wrap_err("filtering workspace projects")
 }
 
-/// Whether a recursive command drops the workspace root from an
-/// all-exclusion (or unfiltered) `--filter` selection.
+/// Whether a recursive command drops the workspace root from a `--filter`
+/// selection that starts from every project: an unfiltered one, or one whose
+/// first selector is an exclusion.
 ///
 /// For `run` / `exec` (and `add` / `test`) a `!{<workspace-root>}`
-/// selector is appended so a recursive `run` / `exec` skips the root
+/// selector is added so a recursive `run` / `exec` skips the root
 /// project unless it is explicitly included.
 #[derive(Clone, Copy)]
 pub enum AutoExcludeRoot<'a> {
-    /// `run` / `exec` (also `add` / `test`): exclude the root when no
-    /// inclusion selector is present and the workspace is not root-only.
+    /// `run` / `exec` (also `add` / `test`): exclude the root when the
+    /// selection starts from every project and the workspace is not
+    /// root-only.
     /// `workspace_patterns` is `config.workspacePackagePatterns`, used for
     /// the root-only guard.
     Enabled { workspace_patterns: Option<&'a [String]> },
@@ -411,7 +417,7 @@ pub enum AutoExcludeRoot<'a> {
 }
 
 impl AutoExcludeRoot<'_> {
-    /// The extra `{<workspace-root>}` selector to append to the
+    /// The extra `{<workspace-root>}` selector to add to the
     /// `--filter` / `--filter-prod` selection, or `None` when no
     /// augmentation applies. [`select_recursive_projects`] routes it into
     /// the pass whose `follow_prod_deps_only` matches (the prod pass when
@@ -429,12 +435,12 @@ impl AutoExcludeRoot<'_> {
         if keeps_workspace_root(config, *workspace_patterns) {
             return None;
         }
-        // An inclusion selector already pins the selected set, so the
-        // root is kept only if it matches one.
-        if config.filter
-            .iter()
-            .chain(config.filter_prod.iter())
-            .any(|filter| !filter.starts_with('!'))
+        // A leading inclusion starts the selection empty, so the root is
+        // kept only if a selector matches it.
+        if config
+            .ordered_filters()
+            .first()
+            .is_some_and(|(_, filter)| !filter.starts_with('!'))
         {
             return None;
         }

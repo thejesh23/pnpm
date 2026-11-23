@@ -498,6 +498,39 @@ fn recursive_run_all_exclusion_filter_also_drops_root() {
     drop(root);
 }
 
+/// A leading exclusion seeds the selection with every project, so a later
+/// inclusion does not stop the root auto-exclusion. The root returns only
+/// when a selector names it.
+#[test]
+fn recursive_run_leading_exclusion_then_inclusion_drops_root() {
+    let CommandTempCwd { pacquet, root, workspace, .. } = CommandTempCwd::init();
+    write_workspace_with_root_and_packages(&workspace);
+
+    pacquet
+        .with_args(["-r", "--filter", "!project-2", "--filter", "project-1", "run", "build"])
+        .assert()
+        .success();
+
+    assert!(workspace.join("packages/project-1/ran.txt").exists(), "project-1 should run");
+    assert!(
+        !workspace.join("packages/project-2/ran.txt").exists(),
+        "project-2 is excluded by the !project-2 selector",
+    );
+    assert!(
+        !workspace.join("root-ran.txt").exists(),
+        "a later inclusion must not bring back the root it does not name",
+    );
+
+    let naming_root = Command::cargo_bin("pnpm").unwrap().with_current_dir(&workspace);
+    naming_root
+        .with_args(["-r", "--filter", "!project-2", "--filter", "root", "run", "build"])
+        .assert()
+        .success();
+    assert!(workspace.join("root-ran.txt").exists(), "an inclusion naming the root selects it");
+
+    drop(root);
+}
+
 /// The root auto-exclusion is built relative to `--dir`, so it still
 /// fires when the recursive run is launched from a workspace
 /// subdirectory: with `--dir packages/project-1`, the `!{<workspace-root>}`
